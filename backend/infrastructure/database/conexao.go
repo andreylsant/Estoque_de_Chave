@@ -1,19 +1,24 @@
 package database
 
 import (
+	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 
-	estoquechave "github.com/andreylsant/estoque_de_chave/backend/domain/estoque_chave"
-	loginuser "github.com/andreylsant/estoque_de_chave/backend/domain/login_user"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
 
 // ConectaDB abre a conexão PostgreSQL e prepara as tabelas da aplicação.
 // Em provedores como Neon, DATABASE_URL deve conter a URL completa com SSL.
-func ConectaDB() (*gorm.DB, error) {
+func ConectaDB(ctx context.Context) (*gorm.DB, error) {
+	slog.Info("Iniciando conexão com o banco de dados!")
+
+	if ctx == nil {
+		return nil, fmt.Errorf("contexto da conexão não informado")
+	}
 	dsn := strings.TrimSpace(os.Getenv("DATABASE_URL"))
 	if dsn == "" {
 		user := strings.TrimSpace(os.Getenv("POSTGRES_USER"))
@@ -44,14 +49,13 @@ func ConectaDB() (*gorm.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("obter conexão SQL: %w", err)
 	}
-	if err := sqlDB.Ping(); err != nil {
+	if err := sqlDB.PingContext(ctx); err != nil {
 		_ = sqlDB.Close()
 		return nil, fmt.Errorf("verificar conexão com PostgreSQL: %w", err)
 	}
-
-	if err := db.AutoMigrate(&loginuser.Login{}, &estoquechave.Chave{}); err != nil {
+	if err := Migrate(ctx, db); err != nil {
 		_ = sqlDB.Close()
-		return nil, fmt.Errorf("migrar tabelas: %w", err)
+		return nil, fmt.Errorf("inicializar esquema do PostgreSQL: %w", err)
 	}
 
 	return db, nil

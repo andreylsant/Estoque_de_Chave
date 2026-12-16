@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { buscarProdutos } from "../services/produtoService";
+import { buscarRelatorioEstoque } from "../services/produtoService";
 import type { Produto } from "../types/produto";
 
 export function Relatorios() {
   const [produtos, setProdutos] = useState<Produto[]>([]);
 
   useEffect(() => {
-    buscarProdutos()
+    buscarRelatorioEstoque()
       .then(setProdutos)
       .catch((error) => {
         console.error("Erro ao buscar produtos:", error);
@@ -24,11 +24,12 @@ export function Relatorios() {
 
   function exportarCSV() {
     const header = "Marca,Modelo,Quantidade\n";
-
+    const escaparCSV = (valor: string | number) =>
+      `"${String(valor).replaceAll('"', '""')}"`;
     const rows = produtos
       .map(
         (produto) =>
-          `${produto.marca},${produto.modelo},${produto.quantidade}`
+          `${escaparCSV(produto.marca)},${escaparCSV(produto.modelo)},${escaparCSV(produto.quantidade)}`
       )
       .join("\n");
 
@@ -107,6 +108,19 @@ export function Relatorios() {
             ))}
           </tbody>
         </table>
+        <div className="responsive-cards">
+          {baixo.map((produto) => (
+            <article className="responsive-card" key={produto.id}>
+              <div className="responsive-card-heading">
+                <div>
+                  <strong>{produto.marca}</strong>
+                  <span>{produto.modelo}</span>
+                </div>
+                <span className="status low">{produto.quantidade}</span>
+              </div>
+            </article>
+          ))}
+        </div>
       </div>
     </div>
   );

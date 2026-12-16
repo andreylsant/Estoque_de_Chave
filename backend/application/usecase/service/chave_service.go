@@ -1,79 +1,69 @@
 package service
 
 import (
+	"context"
+	"errors"
 	"fmt"
-	"log/slog"
 
-	"github.com/andreylsant/estoque_de_chave/backend/adapters/persistence/gormrepo"
 	"github.com/andreylsant/estoque_de_chave/backend/application/ports"
 	estoquechave "github.com/andreylsant/estoque_de_chave/backend/domain/estoque_chave"
 )
 
-type Service struct {
-	Repository ports.ChaveRepository
+type ProdutoInput struct {
+	Marca      string `json:"marca"`
+	Modelo     string `json:"modelo"`
+	Quantidade int    `json:"quantidade"`
 }
+type Service struct{ Repository ports.ChaveRepository }
 
-func (s *Service) Create(chave *gormrepo.Chave) error {
-	slog.Info("Integrando novas chaves a  tabela")
-	newChave, err := estoquechave.NewChave(chave.Marca, chave.Modelo, chave.Quantidade)
+func (s *Service) Create(ctx context.Context, input ProdutoInput) error {
+	chave, err := estoquechave.NewChave(input.Marca, input.Modelo, input.Quantidade)
 	if err != nil {
 		return err
 	}
+	return s.Repository.Save(ctx, chave)
+}
 
-	slog.Info("Salvando novas chaves no banco de dados")
-	err = s.Repository.Save(newChave)
+func (s *Service) Get(ctx context.Context) ([]estoquechave.Chave, error) {
+	return s.Repository.Get(ctx)
+}
+
+func (s *Service) Update(ctx context.Context, id string, input ProdutoInput) error {
+	if id == "" {
+		return errors.New("ID da chave não informado")
+	}
+	chave, err := s.Repository.GetKeyID(ctx, id)
 	if err != nil {
 		return err
 	}
-
-	return nil
-}
-
-func (s *Service) Get() ([]estoquechave.Chave, error) {
-	chave, err := s.Repository.Get()
+	updated, err := estoquechave.NewChave(input.Marca, input.Modelo, input.Quantidade)
 	if err != nil {
-		return nil, err
+		return err
 	}
-
-	return chave, nil
+	chave.Marca, chave.Modelo, chave.Quantidade = updated.Marca, updated.Modelo, updated.Quantidade
+	return s.Repository.Update(ctx, chave)
 }
 
-func (s *Service) ServiceUpadete(chave *gormrepo.Chave) error {
-	slog.Info("Preparando dados para salvar no banco de dados")
-	quantatidade, err := estoquechave.NewChave(chave.Marca, chave.Modelo, chave.Quantidade)
-	if err != nil {
-		return fmt.Errorf("chave não informada")
+func (s *Service) AdjustStock(ctx context.Context, id string, quantidade int, tipo string) (*estoquechave.Chave, error) {
+	if quantidade <= 0 {
+		return nil, errors.New("quantidade deve ser maior que zero")
 	}
-
-	slog.Info("Salvando no banco de dados")
-	if err := s.Repository.Upadete(quantatidade); err != nil {
-		return fmt.Errorf("atualizar chave: %w", err)
+	if tipo != "entrada" && tipo != "saida" {
+		return nil, errors.New("tipo deve ser entrada ou saida")
 	}
-
-	return nil
+	return s.Repository.AdjustStock(ctx, id, quantidade, tipo)
 }
 
-func (s *Service) ServiceGetId(id string) (*estoquechave.Chave, error) {
+func (s *Service) ServiceGetId(ctx context.Context, id string) (*estoquechave.Chave, error) {
 	if id == "" {
 		return nil, fmt.Errorf("ID da chave não informado")
 	}
-
-	chave, err := s.Repository.GetKeyID(id)
-	if err != nil {
-		return nil, fmt.Errorf("consultar chave: %w", err)
-	}
-
-	return chave, nil
+	return s.Repository.GetKeyID(ctx, id)
 }
 
-func (s *Service) ServiceDeleteID(id string) error {
+func (s *Service) ServiceDeleteID(ctx context.Context, id string) error {
 	if id == "" {
 		return fmt.Errorf("ID da chave não informado")
 	}
-
-	if err := s.Repository.DeleteID(id); err != nil {
-		return fmt.Errorf("excluir chave: %w", err)
-	}
-
-	return nil
+	return s.Repository.DeleteID(ctx, id)
 }

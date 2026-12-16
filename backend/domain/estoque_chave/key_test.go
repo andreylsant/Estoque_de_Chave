@@ -1,43 +1,26 @@
 package estoquechave
 
-import (
-	"testing"
+import "testing"
 
-	"github.com/stretchr/testify/assert"
-)
-
-var (
-	marca   = "stam"
-	modelo  = "799"
-	quantidade = 1000
-)
-
-func Test_CreateNewKey(t *testing.T) {
-	assert := assert.New(t)
-	newKey, _ := NewChave(marca, modelo,quantidade)
-
-	assert.Equal(marca, newKey.Marca)
-	assert.Equal(modelo, newKey.Modelo)
-	assert.Equal(quantidade, newKey.Quantidade)
+func TestNewChave(t *testing.T) {
+	k, err := NewChave("Stam", "799", 0)
+	if err != nil {
+		t.Fatalf("estoque zero deve ser permitido: %v", err)
+	}
+	if k.Quantidade != 0 {
+		t.Fatalf("quantidade=%d", k.Quantidade)
+	}
 }
-
-func Test_CreateNewKey_ErrorMarca(t *testing.T) {
-	assert := assert.New(t)
-	_, err := NewChave("", modelo, quantidade)
-
-	assert.EqualError(err, "[Error ao Criar marca]")
+func TestNewChaveRejectsMissingFields(t *testing.T) {
+	if _, err := NewChave("", "799", 1); err == nil {
+		t.Fatal("esperava erro para marca vazia")
+	}
+	if _, err := NewChave("Stam", "", 1); err == nil {
+		t.Fatal("esperava erro para modelo vazio")
+	}
 }
-
-func Test_CreateNewKey_ErrorModelo(t *testing.T) {
-	assert := assert.New(t)
-	_, err := NewChave(marca, "", quantidade)
-
-	assert.EqualError(err, "[Error ao Criar marca]")
-}
-
-func Test_CreateNewKey_ErrorUnidade(t *testing.T) {
-	assert := assert.New(t)
-	_, err := NewChave(marca, modelo, 0)
-
-	assert.EqualError(err, "[Error De Unidade]")
+func TestNewChaveRejectsNegativeQuantity(t *testing.T) {
+	if _, err := NewChave("Stam", "799", -1); err == nil {
+		t.Fatal("esperava erro para quantidade negativa")
+	}
 }

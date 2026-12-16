@@ -27,7 +27,7 @@ func NewServiceClaims(secret string) (*ServiceClaims, error) {
 	return &ServiceClaims{secret: []byte(secret)}, nil
 }
 
-func (s *ServiceClaims) GerarToken(userID string) (string, error) {
+func (s *ServiceClaims) Generate(userID string) (string, error) {
 	if s == nil || len(s.secret) == 0 {
 		return "", errors.New("gerador JWT não configurado")
 	}

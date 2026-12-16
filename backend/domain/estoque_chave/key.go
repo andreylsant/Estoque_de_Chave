@@ -5,15 +5,17 @@ import (
 	"time"
 
 	"github.com/rs/xid"
+	"gorm.io/gorm"
 )
 
 type Chave struct {
-	Id         string `gorm:"primaryKey;size:32"`
-	Marca      string `gorm:"not null"`
-	Modelo     string `gorm:"not null"`
-	Quantidade int    `gorm:"not null;default:0"`
+	Id         string `json:"id" gorm:"primaryKey;size:32"`
+	Marca      string `json:"marca" gorm:"not null"`
+	Modelo     string `json:"modelo" gorm:"not null"`
+	Quantidade int    `json:"quantidade" gorm:"not null;default:0;check:chaves_quantidade_nao_negativa,quantidade >= 0"`
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+	DeletedAt  gorm.DeletedAt `json:"-" gorm:"index"`
 }
 
 func NewChave(marca, modelo string, quantidade int) (*Chave, error) {
@@ -37,8 +39,8 @@ func NewChave(marca, modelo string, quantidade int) (*Chave, error) {
 func (k *Chave) ValidarError() error {
 	if k.Marca == "" || k.Modelo == "" {
 		return fmt.Errorf("[Error ao Criar marca]")
-	} else if k.Quantidade == 0 {
-		return fmt.Errorf("[Error De Unidade]")
+	} else if k.Quantidade < 0 {
+		return fmt.Errorf("quantidade não pode ser negativa")
 	}
 
 	return nil

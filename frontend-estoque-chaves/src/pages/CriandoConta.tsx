@@ -96,7 +96,7 @@ export function CriarConta() {
             <input
               id="email"
               type="email"
-              placeholder="seu@chipcode.com"
+              placeholder="E-mail"
               value={email}
               onChange={(event) =>
                 setEmail(event.target.value)

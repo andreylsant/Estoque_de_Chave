@@ -1,95 +1,59 @@
 package service
 
 import (
+	"context"
 	"errors"
-	"log/slog"
+	"fmt"
 
-	"github.com/andreylsant/estoque_de_chave/backend/adapters/persistence/gormrepo"
 	"github.com/andreylsant/estoque_de_chave/backend/application/ports"
 	loginuser "github.com/andreylsant/estoque_de_chave/backend/domain/login_user"
 )
 
+type LoginInput struct {
+	Email string `json:"email"`
+	Senha string `json:"senha"`
+}
 type LoginService struct {
 	RepositoryLogin ports.LoginRepository
-	Token           TokenGerador
+	Hasher          ports.PasswordHasher
+	Token           ports.TokenGenerator
 }
 
-type TokenGerador interface {
-	GerarToken(userID string) (string, error)
-}
-
-func (l *LoginService) CreateLogin(login *gormrepo.Login) (string, error) {
-
-	//crio um novo login
-	slog.Info("Login sendo criado!!")
-	newLogin, err := loginuser.NewLogin(login.Email, login.Senha)
+func (l *LoginService) CreateLogin(ctx context.Context, input LoginInput) (string, error) {
+	newLogin, err := loginuser.NewLogin(input.Email, input.Senha)
 	if err != nil {
 		return "", err
 	}
-
-	//Gero meu hash de senha
-	slog.Info("gerando hesh")
-	hash, err := newLogin.HashSenha(newLogin.Senha)
+	if l.Hasher == nil {
+		return "", errors.New("serviço de senhas não configurado")
+	}
+	hash, err := l.Hasher.Hash(newLogin.Senha)
 	if err != nil {
 		return "", err
 	}
 	newLogin.Senha = hash
-
-	//Salvo login no banco de dados
-	slog.Info("salvando no banco de dados")
-	err = l.RepositoryLogin.SaveLogin(newLogin)
-	if err != nil {
-		return "", errors.New("[Error ao Salvar login]")
+	if err = l.RepositoryLogin.SaveLogin(ctx, newLogin); err != nil {
+		return "", fmt.Errorf("salvar usuário: %w", err)
 	}
-
 	return newLogin.Email, nil
 }
-
-func (l *LoginService) ValidarLogin(login *gormrepo.Login) (string, error) {
-	slog.Info("iniciando Validação de login")
-	//Vou precisa comparar ser meu login está correto
-	//vou receber o meu login. então  vou pegar o  email que foi enviado e verificar se ja teenho esse email
-	//Vou precisar comparar minha senha
-
-	/*
-		↓
-		Valida formato
-		↓
-		Valida domínio
-		↓
-		Busca email no banco
-		↓
-		Email existe?
-		↓
-		Compara senha com o hash
-		↓
-		Senha correta?
-		↓
-		Gera JWT
-		↓
-		Retorna token
-	*/
-
-	newLogin := login
-
-	slog.Info("verificando se emial está cadastrado no banco")
-	usuario, err := l.RepositoryLogin.VerificaEmail(newLogin.Email)
+func (l *LoginService) ValidarLogin(ctx context.Context, input LoginInput) (string, error) {
+	usuario, err := l.RepositoryLogin.VerificaEmail(ctx, input.Email)
 	if err != nil {
 		return "", err
 	}
-
-	err = loginuser.CompararSenha(newLogin.Senha, usuario.Senha)
-	if err != nil {
-		return "", err
+	if l.Hasher == nil {
+		return "", errors.New("serviço de senhas não configurado")
 	}
-
-	//Aqui estou passando meu token para o usuario
-	slog.Info("geranado token")
-	token, err := l.Token.GerarToken(usuario.Id)
-	if err != nil {
-		return "", errors.New("error ao criar token")
+	if err = l.Hasher.Compare(usuario.Senha, input.Senha); err != nil {
+		return "", errors.New("email ou senha inválidos")
 	}
-	slog.Info("retornando token ao cliente")
-
+	if l.Token == nil {
+		return "", errors.New("serviço de tokens não configurado")
+	}
+	token, err := l.Token.Generate(usuario.Id)
+	if err != nil {
+		return "", fmt.Errorf("gerar token: %w", err)
+	}
 	return token, nil
 }

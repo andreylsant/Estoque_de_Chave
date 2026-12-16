@@ -14,17 +14,18 @@ export function StockModal({
   onClose,
 }: StockModalProps) {
   const [quantidade, setQuantidade] = useState("");
+  const [erro, setErro] = useState("");
 
   function handleConfirm() {
     const valor = Number(quantidade);
 
     if (!Number.isInteger(valor) || valor <= 0) {
-      alert("Digite uma quantidade válida.");
+      setErro("Digite uma quantidade válida.");
       return;
     }
 
     if (tipo === "saida" && valor > produto.quantidade) {
-      alert("Não há quantidade suficiente no estoque.");
+      setErro("Não há quantidade suficiente no estoque.");
       return;
     }
 
@@ -65,6 +66,8 @@ export function StockModal({
           placeholder="Digite a quantidade"
           autoFocus
         />
+
+        {erro && <div className="message error">{erro}</div>}
 
         <div className="modal-actions">
           <button

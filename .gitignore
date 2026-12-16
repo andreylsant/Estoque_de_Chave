@@ -1,4 +1,10 @@
-##
 .env
-##
-docker-compose.yml
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+
+frontend-estoque-chaves/node_modules/
+frontend-estoque-chaves/dist/
+*.exe

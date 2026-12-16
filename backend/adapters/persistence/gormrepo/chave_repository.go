@@ -1,66 +1,72 @@
 package gormrepo
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"log/slog"
-
 	estoquechave "github.com/andreylsant/estoque_de_chave/backend/domain/estoque_chave"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
-type DBDeChave struct {
-	DB *gorm.DB
+type DBDeChave struct{ DB *gorm.DB }
+
+func NewDBDeChave(db *gorm.DB) *DBDeChave { return &DBDeChave{DB: db} }
+func (r *DBDeChave) Save(ctx context.Context, k *estoquechave.Chave) error {
+	return r.DB.WithContext(ctx).Create(k).Error
 }
 
-func NewDBDeChave(db *gorm.DB) *DBDeChave {
-	return &DBDeChave{DB: db}
+func (r *DBDeChave) Update(ctx context.Context, k *estoquechave.Chave) error {
+	return r.DB.WithContext(ctx).Model(k).Select("Marca", "Modelo", "Quantidade", "UpdatedAt").Updates(k).Error
 }
 
-func (db *DBDeChave) Save(chave *estoquechave.Chave) error {
-	slog.Info("iniciando banco de dados")
-	return db.DB.Create(chave).Error
+func (r *DBDeChave) Get(ctx context.Context) ([]estoquechave.Chave, error) {
+	var list []estoquechave.Chave
+	err := r.DB.WithContext(ctx).Find(&list).Error
+	return list, err
 }
 
-func (db *DBDeChave) Upadete(chave *estoquechave.Chave) error {
-	slog.Info("iniciando banco de dados")
-	return db.DB.Save(chave).Error
+func (r *DBDeChave) GetKeyID(ctx context.Context, id string) (*estoquechave.Chave, error) {
+	var k estoquechave.Chave
+	err := r.DB.WithContext(ctx).First(&k, "id = ?", id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, gorm.ErrRecordNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("buscar chave por ID: %w", err)
+	}
+	return &k, nil
 }
 
-func (db *DBDeChave) Get() ([]estoquechave.Chave, error) {
-	var listaDeChave []estoquechave.Chave
+func (r *DBDeChave) DeleteID(ctx context.Context, id string) error {
+	res := r.DB.WithContext(ctx).Delete(&estoquechave.Chave{}, "id = ?", id)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
 
-	err := db.DB.Find(&listaDeChave).Error
+func (r *DBDeChave) AdjustStock(ctx context.Context, id string, qty int, kind string) (*estoquechave.Chave, error) {
+	var updated estoquechave.Chave
+	err := r.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&updated, "id = ?", id).Error; err != nil {
+			return err
+		}
+		if kind == "saida" && updated.Quantidade < qty {
+			return errors.New("estoque insuficiente")
+		}
+		if kind == "entrada" {
+			updated.Quantidade += qty
+		} else {
+			updated.Quantidade -= qty
+		}
+		return tx.Model(&updated).Update("quantidade", updated.Quantidade).Error
+	})
 	if err != nil {
 		return nil, err
 	}
-
-	return listaDeChave, nil
-}
-
-func (db *DBDeChave) GetKeyID(id string) (*estoquechave.Chave, error) {
-	var chave estoquechave.Chave
-
-	result := db.DB.First(&chave, "id = ?", id)
-	if result.Error != nil {
-		if errors.Is(result.Error, gorm.ErrRecordNotFound) {
-			return nil, gorm.ErrRecordNotFound
-		}
-		return nil, fmt.Errorf("buscar chave por ID: %w", result.Error)
-	}
-
-	return &chave, nil
-}
-
-func (db *DBDeChave) DeleteID(id string) error {
-	result := db.DB.Delete(&estoquechave.Chave{}, "id = ?", id)
-	if result.Error != nil {
-		return fmt.Errorf("excluir chave: %w", result.Error)
-	}
-
-	if result.RowsAffected == 0 {
-		return gorm.ErrRecordNotFound
-	}
-
-	return nil
+	return &updated, nil
 }

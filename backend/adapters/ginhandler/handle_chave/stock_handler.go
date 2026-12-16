@@ -1,27 +1,37 @@
 package handlechave
 
 import (
-	"log/slog"
-	"net/http"
+	"errors"
 
-	"github.com/andreylsant/estoque_de_chave/backend/adapters/persistence/gormrepo"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
+	"net/http"
 )
 
-func (h *Handle) AdicionarChave(c *gin.Context) {
-	slog.Info("Recebendo dados de entrada!")
-	var chave gormrepo.Chave
-
-	if err := c.ShouldBindJSON(&chave); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"erro": "Dados do produto inválidos",
-		})
-		return
-	}
-
-	h.Service.ServiceUpadete(&chave)
+type stockMovementInput struct {
+	Quantidade int    `json:"quantidade" binding:"required,gt=0"`
+	Tipo       string `json:"tipo" binding:"required,oneof=entrada saida"`
 }
 
-func (h *Handle) DiminiurChave(c *gin.Context) {
-
+func (h *Handle) MovimentarEstoque(c *gin.Context) {
+	var input stockMovementInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"erro": "Informe uma quantidade maior que zero e tipo entrada ou saida"})
+		return
+	}
+	produto, err := h.Service.AdjustStock(c.Request.Context(), c.Param("id"), input.Quantidade, input.Tipo)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"erro": "Produto não encontrado"})
+			return
+		}
+		if err.Error() == "estoque insuficiente" {
+			c.JSON(http.StatusConflict, gin.H{"erro": err.Error()})
+			return
+		}
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"erro": "Não foi possível movimentar o estoque"})
+		return
+	}
+	c.JSON(http.StatusOK, produto)
 }

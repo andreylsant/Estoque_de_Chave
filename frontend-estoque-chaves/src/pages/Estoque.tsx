@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { ProductTable } from "../componets/ProductTable";
 import { StockModal } from "../componets/StockModal";
-import { buscarProdutos, movimentarEstoque } from "../services/produtoService";
+import { ProductModal } from "../componets/ProductModal";
+import { ConfirmModal } from "../componets/ConfirmModal";
+import { buscarProdutos, editarProduto, movimentarEstoque, removerProduto } from "../services/produtoService";
 import type { Produto } from "../types/produto";
 
 export function Estoque() {
@@ -16,6 +19,18 @@ export function Estoque() {
 
   const [tipoMovimento, setTipoMovimento] =
     useState<"entrada" | "saida">("entrada");
+  const [produtoEditando, setProdutoEditando] = useState<Produto | null>(null);
+  const [produtoRemovendo, setProdutoRemovendo] = useState<Produto | null>(null);
+  const [erroMovimento, setErroMovimento] = useState("");
+  const usuarioLocal = (() => {
+    try {
+      const usuario = localStorage.getItem("usuario");
+      return usuario ? JSON.parse(usuario) as { papel?: string } : null;
+    } catch {
+      return null;
+    }
+  })();
+  const podeGerenciar = usuarioLocal?.papel === "administrador";
 
   useEffect(() => {
     buscarProdutos()
@@ -68,31 +83,38 @@ export function Estoque() {
     }
 
     try {
-      await movimentarEstoque(produtoSelecionado.id, quantidade, tipoMovimento);
+      const atualizado = await movimentarEstoque(produtoSelecionado.id, quantidade, tipoMovimento);
+      setProdutos((produtosAtuais) =>
+        produtosAtuais.map((produto) => produto.id === atualizado.id ? atualizado : produto)
+      );
+      setModalAberto(false);
+      setProdutoSelecionado(null);
+      setErroMovimento("");
     } catch (error) {
       console.error("Erro ao movimentar estoque:", error);
-      alert("Não foi possível atualizar o estoque no servidor.");
-      return;
+      setErroMovimento("Não foi possível atualizar o estoque no servidor.");
     }
+  }
 
-    setProdutos((produtosAtuais) =>
-      produtosAtuais.map((produto) => {
-        if (produto.id !== produtoSelecionado.id) {
-          return produto;
-        }
+  async function confirmarEdicao(produto: Produto) {
+    try {
+      const atualizado = await editarProduto(produto);
+      setProdutos((atuais) => atuais.map((item) => item.id === atualizado.id ? atualizado : item));
+      setProdutoEditando(null);
+    } catch (error) {
+      console.error("Erro ao editar produto:", error);
+    }
+  }
 
-        return {
-          ...produto,
-          quantidade:
-            tipoMovimento === "entrada"
-              ? produto.quantidade + quantidade
-              : produto.quantidade - quantidade,
-        };
-      })
-    );
-
-    setModalAberto(false);
-    setProdutoSelecionado(null);
+  async function confirmarRemocao() {
+    if (!produtoRemovendo) return;
+    try {
+      await removerProduto(produtoRemovendo.id);
+      setProdutos((atuais) => atuais.filter((produto) => produto.id !== produtoRemovendo.id));
+      setProdutoRemovendo(null);
+    } catch (error) {
+      console.error("Erro ao remover produto:", error);
+    }
   }
 
   function fecharModal() {
@@ -107,6 +129,13 @@ export function Estoque() {
           <h2>Estoque</h2>
           <p>Consulte e gerencie suas chaves.</p>
         </div>
+        {podeGerenciar && (
+          <div className="page-actions">
+            <Link className="button-primary" to="/produtos/novo">
+              ＋ Cadastrar nova chave
+            </Link>
+          </div>
+        )}
       </div>
 
       <div className="filters">
@@ -157,7 +186,12 @@ export function Estoque() {
         onRemove={(produto) =>
           abrirModal(produto, "saida")
         }
+        onEdit={setProdutoEditando}
+        onDelete={setProdutoRemovendo}
+        canManage={podeGerenciar}
       />
+
+      {erroMovimento && <div className="message error">{erroMovimento}</div>}
 
       {modalAberto && produtoSelecionado && (
         <StockModal
@@ -165,6 +199,22 @@ export function Estoque() {
           tipo={tipoMovimento}
           onConfirm={confirmarMovimento}
           onClose={fecharModal}
+        />
+      )}
+
+      {produtoEditando && (
+        <ProductModal
+          produto={produtoEditando}
+          onConfirm={confirmarEdicao}
+          onClose={() => setProdutoEditando(null)}
+        />
+      )}
+
+      {produtoRemovendo && (
+        <ConfirmModal
+          produto={produtoRemovendo}
+          onConfirm={confirmarRemocao}
+          onClose={() => setProdutoRemovendo(null)}
         />
       )}
     </div>

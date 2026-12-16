@@ -1,10 +1,14 @@
 package ginhandler
 
 import (
+	"errors"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
 
+	"github.com/andreylsant/estoque_de_chave/backend/application/ports"
+	domainuser "github.com/andreylsant/estoque_de_chave/backend/domain/user"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -14,7 +18,7 @@ type tokenClaims struct {
 	jwt.RegisteredClaims
 }
 
-func AuthRequired() gin.HandlerFunc {
+func AuthRequired(users ports.UserRepository) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := c.GetHeader("Authorization")
 		parts := strings.SplitN(header, " ", 2)
@@ -22,7 +26,7 @@ func AuthRequired() gin.HandlerFunc {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"erro": "Token não informado"})
 			return
 		}
-		secret := os.Getenv("JWT_SECRET")
+		secret := strings.TrimSpace(os.Getenv("JWT_SECRET"))
 		if len(secret) < 32 {
 			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"erro": "JWT_SECRET não configurado corretamente"})
 			return
@@ -38,7 +42,27 @@ func AuthRequired() gin.HandlerFunc {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"erro": "Token inválido ou expirado"})
 			return
 		}
+		if users == nil {
+			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"erro": "Usuários não configurados"})
+			return
+		}
+		user, err := users.GetByID(c.Request.Context(), claims.UserID)
+		if err != nil {
+			if errors.Is(err, domainuser.ErrNotFound) {
+				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"erro": "Usuário inexistente"})
+				return
+			}
+			slog.Error("falha ao validar usuário do token", "error", err)
+			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"erro": "Não foi possível validar usuário"})
+			return
+		}
+		if !user.Active {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"erro": "Usuário desativado"})
+			return
+		}
 		c.Set("userID", claims.UserID)
+		c.Set("userRole", string(user.Role))
+		c.Set("reportAccess", user.ReportAccess)
 		c.Next()
 	}
 }

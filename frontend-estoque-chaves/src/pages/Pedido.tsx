@@ -122,6 +122,26 @@ export function Pedidos() {
             })}
           </tbody>
         </table>
+        <div className="responsive-cards">
+          {produtosParaPedido.map((produto) => {
+            const quantidadePedido = Math.max(0, 300 - produto.quantidade);
+            return (
+              <article className="responsive-card" key={produto.id}>
+                <div className="responsive-card-heading">
+                  <div>
+                    <strong>{produto.marca}</strong>
+                    <span>{produto.modelo}</span>
+                  </div>
+                  <span className="status critical">{produto.quantidade} em estoque</span>
+                </div>
+                <div className="responsive-card-value">
+                  <span>Sugerido</span>
+                  <strong>{quantidadePedido} unidades</strong>
+                </div>
+              </article>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

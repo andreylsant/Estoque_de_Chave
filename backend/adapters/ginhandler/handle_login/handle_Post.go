@@ -1,71 +1,37 @@
 package handlelogin
 
 import (
-	"log/slog"
-	"net/http"
-
-	"github.com/andreylsant/estoque_de_chave/backend/adapters/persistence/gormrepo"
 	"github.com/andreylsant/estoque_de_chave/backend/application/usecase/service"
 	"github.com/gin-gonic/gin"
+	"net/http"
 )
 
-type HandleLogin struct {
-	LoginService service.LoginService
-}
+type HandleLogin struct{ LoginService service.LoginService }
 
 func (h *HandleLogin) Post_Login(c *gin.Context) {
-	slog.Info("Criando usuario")
-
-	var usuarioLogin gormrepo.Login
-
-	if err := c.ShouldBindJSON(&usuarioLogin); err != nil {
-		c.JSON(500, gin.H{
-			"erro": "Dados de login inválidos",
-		})
+	var input service.LoginInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"erro": "Dados de cadastro inválidos"})
 		return
 	}
-	//
-	slog.Info("inicindo service")
-	email, err := h.LoginService.CreateLogin(&usuarioLogin)
+	email, err := h.LoginService.CreateLogin(c.Request.Context(), input)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"Error": err,
-		})
+		c.JSON(http.StatusBadRequest, gin.H{"erro": err.Error()})
 		return
 	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"email":    email,
-		"mensagem": "Email valido",
-	})
-
-
+	c.JSON(http.StatusCreated, gin.H{"email": email, "mensagem": "Conta criada com sucesso"})
 }
 
-func (h *HandleLogin) LoginDeUsuario(c *gin.Context){
-	slog.Info("iniciando loge")
-
-	var usuarioLogin gormrepo.Login
-
-	if err := c.ShouldBindJSON(&usuarioLogin); err != nil {
-		c.JSON(500, gin.H{
-			"erro": "Dados de login inválidos",
-		})
+func (h *HandleLogin) LoginDeUsuario(c *gin.Context) {
+	var input service.LoginInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"erro": "Dados de login inválidos"})
 		return
 	}
-
-	token, err:= h.LoginService.ValidarLogin(&usuarioLogin)
+	token, err := h.LoginService.ValidarLogin(c.Request.Context(), input)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"Error": err,
-		})
+		c.JSON(http.StatusUnauthorized, gin.H{"erro": "Email ou senha inválidos"})
 		return
 	}
-
-	slog.Info("logando")
-	slog.Info("logando no site.")
-	c.JSON(http.StatusOK, gin.H{
-		"token":    token,
-		"mensagem": "Login recebido",
-	})
+	c.JSON(http.StatusOK, gin.H{"token": token, "mensagem": "Login recebido"})
 }

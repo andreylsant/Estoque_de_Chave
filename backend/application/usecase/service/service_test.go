@@ -1,86 +1,53 @@
 package service
 
 import (
+	"context"
 	"errors"
-	"testing"
-
-	"github.com/andreylsant/estoque_de_chave/backend/adapters/persistence/gormrepo"
 	loginuser "github.com/andreylsant/estoque_de_chave/backend/domain/login_user"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/mock"
+	"testing"
 )
 
-type MockLogin struct {
-	mock.Mock
+type loginRepoFake struct {
+	saved   *loginuser.Login
+	saveErr error
 }
 
-func (m *MockLogin) SaveLogin(login *loginuser.Login) error {
-	a := m.Called(login)
-	return a.Error(0)
+func (f *loginRepoFake) SaveLogin(_ context.Context, l *loginuser.Login) error {
+	f.saved = l
+	return f.saveErr
+}
+func (f *loginRepoFake) VerificaEmail(_ context.Context, email string) (*loginuser.Login, error) {
+	return nil, errors.New("not implemented")
 }
 
-func (m *MockLogin) VerificaEmail(email string) (*loginuser.Login, error) {
-	return &loginuser.Login{}, nil
-}
+type tokenFake struct{}
 
-type MockToken struct {
-	mock.Mock
-}
+func (tokenFake) Generate(string) (string, error) { return "jwt-fake", nil }
 
-func (m *MockToken) GerarToken(userID string) (string, error) {
-	args := m.Called(userID)
-	return args.String(0), args.Error(1)
-}
+type hasherFake struct{}
 
-var (
-		login = gormrepo.Login{
-		Email: "email@chipcode.com",
-		Senha: "1234567",
+func (hasherFake) Hash(string) (string, error)  { return "$2a$10$hash-fake", nil }
+func (hasherFake) Compare(string, string) error { return nil }
+
+func TestCreateLoginHashesPassword(t *testing.T) {
+	repo := &loginRepoFake{}
+	svc := LoginService{RepositoryLogin: repo, Hasher: hasherFake{}, Token: tokenFake{}}
+	email, err := svc.CreateLogin(context.Background(), LoginInput{Email: "teste@chipcode.com", Senha: "senha123"})
+	if err != nil {
+		t.Fatal(err)
 	}
-)
-
-func Test_CreateLogin_Sucesso(t *testing.T) {
-	assert := assert.New(t)
-
-	repositoryMock := new(MockLogin)
-	repositoryToken := new(MockToken)
-
-	repositoryMock.On("SaveLogin", mock.Anything).Return(nil)
-	repositoryToken.On("GerarToken", mock.Anything).Return("meu-token-jwt",nil)
-
-	service := LoginService{
-		RepositoryLogin: repositoryMock,
-		Token:           repositoryToken,
+	if email != "teste@chipcode.com" {
+		t.Fatalf("email inesperado: %s", email)
 	}
-
-	tokenResultado, err := service.CreateLogin(&login)
-
-	assert.NoError(err, "Não deveria retornar erro em cenário de sucesso")
-	assert.Equal("meu-token-jwt", tokenResultado, "O token retornado deve ser o mesmo gerado pelo componente de Token")
-
-	repositoryMock.AssertExpectations(t)
-	repositoryToken.AssertExpectations(t)
+	if repo.saved == nil || repo.saved.Senha == "senha123" {
+		t.Fatal("senha não foi armazenada com hash")
+	}
 }
-
-func Test_CreateLogin_ErrorAoSalvarNoBanco(t *testing.T) {
-	assert := assert.New(t)
-
-	repositoryMock := new(MockLogin)
-	repositoryToken := new(MockToken)
-
-	// Simulando erro no banco de dados
-	repositoryMock.On("SaveLogin", mock.Anything).Return(errors.New("db error"))
-
-	service := LoginService{
-		RepositoryLogin: repositoryMock,
-		Token:           repositoryToken,
+func TestCreateLoginReturnsRepositoryError(t *testing.T) {
+	repo := &loginRepoFake{saveErr: errors.New("db indisponível")}
+	svc := LoginService{RepositoryLogin: repo, Hasher: hasherFake{}}
+	_, err := svc.CreateLogin(context.Background(), LoginInput{Email: "teste@chipcode.com", Senha: "senha123"})
+	if err == nil {
+		t.Fatal("esperava erro do repositório")
 	}
-
-	tokenResultado, err := service.CreateLogin(&login)
-
-	// Validações
-	assert.Error(err)
-	assert.Equal("[Error ao Salvar login]", err.Error(), "Deve retornar a mensagem customizada de erro do banco")
-	assert.Empty(tokenResultado, "O token deve ser vazio se houver erro")
-
 }

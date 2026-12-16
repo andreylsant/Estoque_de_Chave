@@ -1,5 +1,6 @@
 import {type FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import axios from "axios";
 import { api } from "../services/api";
 export function Login() {
   const navigate = useNavigate();
@@ -25,13 +26,24 @@ export function Login() {
       });
 
       const token = response.data.token;
+      const usuario = response.data.usuario;
 
       localStorage.setItem("token", token);
+      if (usuario) {
+        localStorage.setItem("usuario", JSON.stringify(usuario));
+      }
 
       navigate("/dashboard");
     } catch (error) {
       console.error("Erro ao fazer login:", error);
-      alert("Email ou senha inválidos.");
+      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+      if (status === 401) {
+        alert("Email ou senha inválidos.");
+      } else if (status === 403) {
+        alert("Usuário desativado.");
+      } else {
+        alert("Não foi possível autenticar. Verifique a conexão e tente novamente.");
+      }
     } finally {
       setCarregando(false);
     }
@@ -57,7 +69,7 @@ export function Login() {
             <input
               id="email"
               type="email"
-              placeholder="seu@chipcode.com"
+              placeholder="E-mail"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
             />
@@ -92,10 +104,7 @@ export function Login() {
           </Link>
 
           <span>•</span>
-
-          <Link to="/criar-conta">
-            Criar uma conta
-          </Link>
+          <span>Acesso somente por convite</span>
 
         </div>
 

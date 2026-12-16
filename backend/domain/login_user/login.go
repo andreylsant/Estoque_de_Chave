@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/rs/xid"
-	"golang.org/x/crypto/bcrypt"
 )
 
 var chipcode = "@chipcode.com"
@@ -51,25 +50,6 @@ func (l *Login) ValidadeLogin() error {
 	}
 
 	return nil
-}
-
-func (l *Login) HashSenha(senha string) (string, error) {
-	hash, err := bcrypt.GenerateFromPassword(
-		[]byte(senha),
-		bcrypt.DefaultCost,
-	)
-	if err != nil {
-		return "", fmt.Errorf("Error ao gerar hash: %w", err)
-	}
-
-	return string(hash), nil
-}
-
-func CompararSenha(senhaDigitada string, senhaHash string) error {
-	return bcrypt.CompareHashAndPassword(
-		[]byte(senhaHash),
-		[]byte(senhaDigitada),
-	)
 }
 
 func (l *Login) VerificarEmail() error {

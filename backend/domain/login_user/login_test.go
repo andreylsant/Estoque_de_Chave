@@ -1,49 +1,23 @@
 package loginuser
 
-import (
-	"fmt"
-	"testing"
+import "testing"
 
-	"github.com/stretchr/testify/assert"
-)
-
-var (
-	senha = "senha"
-	email = "121345656"
-)
-
-func Test_NewLogin(t *testing.T) {
-	assert := assert.New(t)
-
-	newLogin, _:= NewLogin(email, senha)
-
-	assert.Equal(newLogin.Email, email)
-	assert.Equal(newLogin.Senha, senha)
+func TestNewLoginAcceptsValidChipcodeEmail(t *testing.T) {
+	login, err := NewLogin("funcionario@chipcode.com", "senha-forte")
+	if err != nil {
+		t.Fatalf("não esperava erro: %v", err)
+	}
+	if login.Email != "funcionario@chipcode.com" {
+		t.Fatalf("email inesperado: %s", login.Email)
+	}
 }
-
-func Test_ValidadeLogin(t *testing.T) {
-	assert := assert.New(t)
-
-	newLogin, _ := NewLogin(email, senha)
-	err := newLogin.ValidadeLogin()
-
-	assert.Equal(err, nil)
+func TestNewLoginRejectsInvalidEmail(t *testing.T) {
+	if _, err := NewLogin("email-invalido", "senha"); err == nil {
+		t.Fatal("esperava erro para email inválido")
+	}
 }
-
-func Test_ValidadeLogin_ErrorLogin(t *testing.T) {
-	assert := assert.New(t)
-
-	newLogin, _:= NewLogin("", senha)
-	err := newLogin.ValidadeLogin()
-
-	assert.Equal(err, fmt.Errorf("error ao validar email e senha!"))
-}
-
-func Test_ValidadeLogin_Email(t *testing.T) {
-	assert := assert.New(t)
-
-	newLogin, _:= NewLogin(email, senha)
-	err := newLogin.VerificarEmail()
-
-	assert.Equal(err, fmt.Errorf("error ao criar email! Email invalido"))
+func TestNewLoginRejectsEmptyPassword(t *testing.T) {
+	if _, err := NewLogin("funcionario@chipcode.com", ""); err == nil {
+		t.Fatal("esperava erro para senha vazia")
+	}
 }
